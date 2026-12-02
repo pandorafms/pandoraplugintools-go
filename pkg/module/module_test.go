@@ -193,3 +193,62 @@ func TestImageXMLRejectsInvalidModule(t *testing.T) {
 		t.Fatal("expected error for invalid image module")
 	}
 }
+
+func TestNewDefaultsEmptyValueToZeroWithoutOptIn(t *testing.T) {
+	mod, err := pptmodule.New(pptmodule.Config{Name: "m", Type: "generic_data_string", Value: ""})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	if mod.Config.Value != "0" {
+		t.Fatalf("previous behavior must hold: expected 0, got %q", mod.Config.Value)
+	}
+}
+
+func TestNewKeepEmptyValuePreservesEmptyValue(t *testing.T) {
+	mod, err := pptmodule.New(pptmodule.Config{
+		Name:           "m",
+		Type:           "generic_data_string",
+		KeepEmptyValue: true,
+	})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	if mod.Config.Value != "" {
+		t.Fatalf("expected an empty value to be kept, got %q", mod.Config.Value)
+	}
+
+	out, err := pptmodule.XML([]pptmodule.Module{mod}, nil)
+	if err != nil {
+		t.Fatalf("unexpected xml error: %v", err)
+	}
+
+	var parsed struct {
+		Data string `xml:"data"`
+	}
+	if err := xml.Unmarshal(out, &parsed); err != nil {
+		t.Fatalf("invalid xml: %v\n%s", err, out)
+	}
+	if !strings.Contains(string(out), "<data>") || parsed.Data != "" {
+		t.Fatalf("expected an empty data element, got:\n%s", out)
+	}
+}
+
+func TestNewKeepEmptyValueDoesNotOverrideRealValues(t *testing.T) {
+	mod, err := pptmodule.New(pptmodule.Config{Name: "m", Value: "7", KeepEmptyValue: true})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if mod.Config.Value != "7" {
+		t.Fatalf("expected value 7, got %q", mod.Config.Value)
+	}
+
+	mod, err = pptmodule.New(pptmodule.Config{Name: "m", Data: "9", KeepEmptyValue: true})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if mod.Config.Value != "9" {
+		t.Fatalf("Data must still win over Value, got %q", mod.Config.Value)
+	}
+}

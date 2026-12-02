@@ -22,9 +22,13 @@ type DataPoint struct {
 
 // Config defines the public configuration used to create a Pandora module.
 type Config struct {
-	Name                 string
-	Type                 string
-	Value                string
+	Name  string
+	Type  string
+	Value string
+	// KeepEmptyValue keeps an empty Value as is instead of defaulting it to
+	// "0". Python's init_module only defaults a value that was not given, so a
+	// plugin that reports an empty metric on purpose sets this to match it.
+	KeepEmptyValue       bool
 	Data                 string
 	DataList             []DataPoint
 	Description          string
@@ -220,7 +224,7 @@ func applyDefaults(cfg Config) Config {
 		cfg.AlertTemplates = cfg.Alert
 	}
 
-	if cfg.Value == "" && len(cfg.DataList) == 0 {
+	if cfg.Value == "" && len(cfg.DataList) == 0 && !cfg.KeepEmptyValue {
 		cfg.Value = defaultValue
 	}
 
