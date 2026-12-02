@@ -172,3 +172,92 @@ func TestOutputJSONIncludesPopulatedFields(t *testing.T) {
 		t.Fatalf("expected monitoring_data key in output: %v", parsed)
 	}
 }
+
+// The discovery server decodes plugin output with Perl's decode_json after
+// reading it through a UTF-8 layer, which fails with "Wide character" on raw
+// non-ASCII bytes. Python's json.dumps escapes them, so the payload must too.
+func assertASCII(t *testing.T, out string) {
+	t.Helper()
+
+	for i := 0; i < len(out); i++ {
+		if out[i] >= 0x7f {
+			t.Fatalf("payload must be ASCII only, found byte 0x%02x at %d in %q", out[i], i, out)
+		}
+	}
+}
+
+func TestOutputJSONEscapesNonASCIILikePython(t *testing.T) {
+	d := pptdiscovery.New()
+	d.AddInfo("2 of 47 — ñandú é\n")
+
+	out, err := d.OutputJSON()
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	assertASCII(t, out)
+
+	const want = `{"info":"2 of 47 \u2014 \u00f1and\u00fa \u00e9\n"}`
+	if out != want {
+		t.Fatalf("got  %s\nwant %s", out, want)
+	}
+
+	var decoded map[string]string
+	if err := json.Unmarshal([]byte(out), &decoded); err != nil {
+		t.Fatalf("output is not valid json: %v", err)
+	}
+	if decoded["info"] != "2 of 47 — ñandú é\n" {
+		t.Fatalf("round trip changed the text: %q", decoded["info"])
+	}
+}
+
+func TestOutputJSONEscapesCharactersOutsideBMPAsSurrogatePairs(t *testing.T) {
+	d := pptdiscovery.New()
+	d.SetInfo("ok 😀")
+
+	out, err := d.OutputJSON()
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	if out != `{"info":"ok \ud83d\ude00"}` {
+		t.Fatalf("got %s", out)
+	}
+}
+
+func TestOutputJSONEscapesNestedStringsAndDEL(t *testing.T) {
+	d := pptdiscovery.New()
+	d.AddMonitoringData(map[string]any{"agent_alias": "Servidor ñ\x7f"})
+
+	out, err := d.OutputJSON()
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	assertASCII(t, out)
+
+	var decoded struct {
+		Data []map[string]string `json:"monitoring_data"`
+	}
+	if err := json.Unmarshal([]byte(out), &decoded); err != nil {
+		t.Fatalf("output is not valid json: %v", err)
+	}
+	if decoded.Data[0]["agent_alias"] != "Servidor ñ\x7f" {
+		t.Fatalf("round trip changed the text: %q", decoded.Data[0]["agent_alias"])
+	}
+}
+
+func TestOutputJSONKeepsASCIIPayloadUnchanged(t *testing.T) {
+	d := pptdiscovery.New()
+	d.SetSummaryValue("Total Agents", 1)
+	d.SetInfo("plain text")
+
+	out, err := d.OutputJSON()
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	if out != `{"info":"plain text","summary":{"Total Agents":1}}` {
+		t.Fatalf("ASCII payloads must not change, got %s", out)
+	}
+}

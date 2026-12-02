@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"strings"
+	"unicode/utf16"
 
 	pptoutput "github.com/pandorafms/pandoraplugintools-go/pkg/output"
 )
@@ -100,7 +102,8 @@ func (d *Discovery) AddMonitoringData(data map[string]any) {
 }
 
 // OutputJSON builds the JSON payload disco_output sends to the discovery
-// server. summary/info/monitoring_data are included only when non-empty.
+// server. summary/info/monitoring_data are included only when non-empty. The
+// payload is ASCII only: non-ASCII text is \uXXXX-escaped, as in Python.
 func (d *Discovery) OutputJSON() (string, error) {
 	out := map[string]any{}
 
@@ -121,7 +124,32 @@ func (d *Discovery) OutputJSON() (string, error) {
 		return "", err
 	}
 
-	return string(b), nil
+	return escapeNonASCII(b), nil
+}
+
+// escapeNonASCII rewrites every character outside printable ASCII as a \uXXXX
+// escape, using surrogate pairs above U+FFFF, like Python's json.dumps does by
+// default. The discovery server reads plugin output through a UTF-8 layer and
+// then calls Perl's decode_json, which rejects raw non-ASCII text with "Wide
+// character". Non-ASCII bytes only occur inside JSON strings, so replacing them
+// keeps the document valid and decoding to the same text.
+func escapeNonASCII(b []byte) string {
+	var sb strings.Builder
+	sb.Grow(len(b))
+
+	for _, r := range string(b) {
+		switch {
+		case r < 0x7f:
+			sb.WriteRune(r)
+		case r > 0xffff:
+			hi, lo := utf16.EncodeRune(r)
+			fmt.Fprintf(&sb, "\\u%04x\\u%04x", hi, lo)
+		default:
+			fmt.Fprintf(&sb, "\\u%04x", r)
+		}
+	}
+
+	return sb.String()
 }
 
 // Output prints the JSON payload to stdout and exits the process with
