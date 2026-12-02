@@ -30,6 +30,7 @@ The repository includes runnable example files under `examples/`.
 ## Module functions
 
 - `examples/module-new/main.go` — `pptmodule.New`
+- `examples/module-keep-empty-value/main.go` — `pptmodule.Config.KeepEmptyValue` (keep an empty value instead of defaulting to `0`)
 - `examples/module-datalist/main.go` — `pptmodule.New` with `DataList`
 - `examples/module-new-log/main.go` — `pptmodule.NewLog`
 - `examples/module-xml-loop/main.go` — `pptmodule.XML` for multiple modules built in a loop
