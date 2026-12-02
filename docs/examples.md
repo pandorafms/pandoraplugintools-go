@@ -24,6 +24,7 @@ The repository includes runnable example files under `examples/`.
 - `examples/discovery-info/main.go` — `(*pptdiscovery.Discovery).SetInfo` / `AddInfo`
 - `examples/discovery-monitoring-data/main.go` — `(*pptdiscovery.Discovery).SetMonitoringData` / `AddMonitoringData`
 - `examples/discovery-output-json/main.go` — `(*pptdiscovery.Discovery).OutputJSON`
+- `examples/discovery-run-pool/main.go` — `pptdiscovery.RunPool` / `NormalizeWorkers` (configurable worker pool)
 - `examples/discovery-output/main.go` — `(*pptdiscovery.Discovery).Output` (full plugin-style flow)
 
 ## Module functions
